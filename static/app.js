@@ -329,7 +329,7 @@ function loadTasks() {
 
 function inferTaskSubject(title) {
   return [
-    [/數學|微積分|代數|幾何|統計|機率|\b(?:mathematics|math|calculus|algebra|geometry|statistics|eigenvalues?|taylor series)\b/i, "數學"],
+    [/數學|微積分|代數|幾何|統計|機率|\b(?:mathematics|math|calculus|algebra|geometry|statistics|eigenvalues?|taylor series|trigonometric functions?)\b/i, "數學"],
     [/國文|國語|作文/, "國文"],
     [/英文|英語/, "英文"],
     [/物理/, "物理"],
