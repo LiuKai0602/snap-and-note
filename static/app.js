@@ -12,6 +12,10 @@ function dateKey(date) {
 }
 
 const localAppUrl = "http://127.0.0.1:5000/";
+const browserOcr = new URLSearchParams(location.search).get("mode") === "browser";
+if (browserOcr) {
+  byId("upload-status").textContent = "圖片會在瀏覽器內辨識。第一次使用需要網路下載辨識資料。";
+}
 
 class LocalPreviewError extends Error {
   constructor() {
@@ -241,7 +245,10 @@ byId("upload").addEventListener("submit", async (event) => {
   byId("draft-status").textContent = "";
   status.textContent = "正在辨識圖片…";
   try {
-    const { text, drafts } = await api("/api/analyze", { method: "POST", body });
+    const result = browserOcr
+      ? await (await import("./browser-ocr.js")).analyzeInBrowser(body.get("image"), status)
+      : await api("/api/analyze", { method: "POST", body });
+    const { text, drafts } = result;
     byId("raw").hidden = !text;
     const rawText = byId("raw-text");
     if (rawText instanceof HTMLTextAreaElement) rawText.value = text;
