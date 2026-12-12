@@ -401,7 +401,7 @@ SLIDE_HOMEWORK_HEADING = re.compile(
 )
 SLIDE_EXERCISE = re.compile(
     r"^(?:[•*\-]|\d+[.)、])?\s*(?:(?:自行練習|習題|演練|練習|題號).*?"
-    r"(?:第\s*|[:：]\s*|[Pp]\.?\s*)\d|"
+    r"(?:第\s*|[:：][^\d\n]{0,8}|[Pp]\.?\s*)\d|"
     r"(?:practice\s+)?(?:exercises?|problems?|questions?)\b\s*[:#]?\s*\d|"
     r"(?:pp?\.|pages?)\s*\d+|#\s*\d+)",
     re.IGNORECASE,
@@ -414,7 +414,8 @@ SLIDE_TOPIC = re.compile(r"^(?:主題|單元|課程|topic|unit|lesson|course)\s*
 def slide_lines(text):
     lines = []
     for line in normalize_ocr_text(text).splitlines():
-        line = re.sub(r"^[\s口□☐▪]+|^Q\s+(?=[自目習以])", "", line.strip())
+        line = line.strip().lstrip("口□☐▪ ").strip()
+        line = re.sub(r"^[0OQ]\s*(?=[自目習以])", "", line)
         line = re.sub(r"^目行練習", "自行練習", line)
         if line:
             lines.append(line)
@@ -424,6 +425,10 @@ def slide_lines(text):
 def slide_homework_topic(lines, heading):
     explicit = SLIDE_HOMEWORK_HEADING.match(heading)
     tail = heading[explicit.end():].strip()
+    # A damaged section number can still be followed by a legible English topic.
+    inline = re.fullmatch(r"[§$\d.\s]+\s+([A-Za-z].*)", tail)
+    if inline:
+        return inline[1].rstrip(":")
     if tail.startswith((":", "—", "–", "-")):
         topic = tail[1:].strip()
         if topic and not DATE.search(topic):
@@ -445,6 +450,19 @@ def slide_homework_topic(lines, heading):
 
 def extract_slide_tasks(text, today):
     lines = slide_lines(text)
+    headings = [i for i, line in enumerate(lines) if SLIDE_HOMEWORK_HEADING.search(line)]
+    if not headings:
+        return []
+    if len(headings) == 1:
+        return slide_assignment(lines, today)
+    drafts = []
+    for start, end in zip([0, *headings[1:]], [*headings[1:], len(lines)]):
+        block = lines[start:end]
+        drafts.extend(slide_assignment(block, today) or extract_tasks("\n".join(block), today))
+    return drafts
+
+
+def slide_assignment(lines, today):
     heading = next((line for line in lines if SLIDE_HOMEWORK_HEADING.search(line)), "")
     exercises = [line for line in lines if SLIDE_EXERCISE.search(line)]
     if not heading or not exercises:
@@ -467,25 +485,23 @@ def extract_slide_tasks(text, today):
     notes = [line for line in lines if SLIDE_INSTRUCTIONS.search(line)]
     deadline_rows = labeled_rows(lines, SLIDE_DEADLINE)
     dates = notice_dates("\n".join(deadline_rows), today)
-    groups = {}
+    details = []
     for line in exercises:
         line = re.sub(r"(?<=\d),\s*(?=\d)", ", ", line)
-        label = re.match(r"^(自行練習(?:習題)?|習題演練|演題演練)\s*:", line)
-        key = label[1].replace("演題演練", "習題演練") if label else ""
-        groups.setdefault(key, []).append(line[label.end():].strip() if label else line)
-    homework = [{
-        "title": (title + (f"｜{label}" if label else ""))[:200],
-        "details": "\n".join([*rows, *notes])[:1000],
+        details.append(line.replace("演題演練", "習題演練"))
+    homework = {
+        "title": title[:200],
+        "details": "\n".join(dict.fromkeys([*details, *notes]))[:1000],
         "due": next(iter(dates)) if len(dates) == 1 else "",
         "hint": "",
-    } for label, rows in groups.items()]
+    }
     other_lines = (
         line for line in lines
         if not (SLIDE_HOMEWORK_HEADING.search(line) or SLIDE_EXERCISE.search(line)
                 or SLIDE_INSTRUCTIONS.search(line) or SLIDE_TOPIC.search(line)
                 or re.search(SLIDE_DEADLINE, line))
     )
-    return [*homework, *extract_tasks("\n".join(other_lines), today)]
+    return [homework, *extract_tasks("\n".join(other_lines), today)]
 
 
 def cancelled_booking(text):
