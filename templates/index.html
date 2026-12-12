@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>拍了就記</title>
+  <link rel="stylesheet" href="../static/style.css">
+  <script defer src="../static/task-store.js"></script>
+  <script defer src="../static/calendar-export.js"></script>
+  <script defer src="../static/app.js"></script>
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <div class="hero-copy">
+        <h1>拍了<span>就記</span></h1>
+        <p>上傳公告照片或截圖，自動辨識文字並整理成待辦。確認內容和期限後，就能在月曆上查看截止日期。</p>
+        <div class="hero-actions">
+          <a class="hero-action" href="#work-section">開始上傳 <span aria-hidden="true">↓</span></a>
+          <a class="hero-action secondary-action" href="#calendar-section">查看月曆 <span aria-hidden="true">↓</span></a>
+        </div>
+      </div>
+    </header>
+    <section id="work-section" class="panel" aria-labelledby="work-title">
+      <h2 id="work-title">照片上傳與待辦</h2>
+      <div class="workspace">
+        <div class="upload-workflow">
+          <section id="upload-panel" aria-labelledby="upload-title">
+            <h3 id="upload-title">上傳圖片</h3>
+            <form id="upload">
+              <label class="upload-box">
+                <span>選擇含文字的照片或截圖</span>
+                <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" required>
+                <small>JPG、PNG、WebP，最多 10 MB</small>
+                <img id="preview" alt="待辨識圖片預覽" hidden>
+              </label>
+              <button id="analyze" class="primary">辨識圖片</button>
+            </form>
+            <p id="upload-status" role="status"></p>
+            <details id="raw" hidden>
+              <summary>查看辨識原文</summary>
+              <textarea id="raw-text" rows="5" readonly aria-label="辨識原文"></textarea>
+              <button id="draft-from-text" type="button">用選取文字建立草稿</button>
+            </details>
+          </section>
+
+          <section aria-labelledby="draft-title">
+            <h3 id="draft-title">待辦草稿</h3>
+            <p id="draft-empty">辨識後可修改主題、內容和期限，再儲存到清單。</p>
+            <button id="add-draft" type="button">手動新增草稿</button>
+            <form id="draft-form">
+              <div id="drafts"></div>
+              <button id="save" class="primary" hidden>儲存待辦</button>
+            </form>
+            <p id="draft-status" role="status"></p>
+          </section>
+        </div>
+
+        <section class="saved-tasks" aria-labelledby="tasks-title">
+          <h3 id="tasks-title">待辦清單</h3>
+          <p id="task-status" role="status"></p>
+          <div id="tasks"></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="calendar-section" class="panel" aria-labelledby="calendar-title">
+      <h2 id="calendar-title">月曆</h2>
+      <div class="calendar-header">
+        <h3 id="month" aria-live="polite"></h3>
+        <div>
+          <button id="previous" aria-label="上個月">‹</button>
+          <button id="today">本月</button>
+          <button id="next" aria-label="下個月">›</button>
+        </div>
+      </div>
+      <div id="calendar" class="calendar"></div>
+      <div class="selected-day">
+        <p id="day-tasks" aria-live="polite"></p>
+        <ul id="day-events" hidden></ul>
+        <p id="calendar-export-status" role="status"></p>
+      </div>
+    </section>
+
+  </main>
+
+  <template id="draft-template">
+    <div class="draft">
+      <label>主題 <input name="title" maxlength="200" required></label>
+      <label>內容 <textarea name="details" rows="2" maxlength="1000" placeholder="例如：第 1、2、3 題"></textarea></label>
+      <label class="draft-subject" hidden>科目
+        <select name="subject">
+          <option value="">未分類</option>
+          <option>數學</option>
+          <option>國文</option>
+          <option>英文</option>
+          <option>物理</option>
+          <option>化學</option>
+          <option>生物</option>
+          <option>歷史</option>
+          <option>地理</option>
+          <option>公民</option>
+          <option>資訊</option>
+          <option>其他科目</option>
+        </select>
+      </label>
+      <label>期限 <input name="due" type="date"></label>
+      <small class="hint" hidden></small>
+      <!-- 這裡是新增的部分：比較可能重複的待辦與補充預覽。 -->
+      <div class="duplicate" hidden>
+        <p class="duplicate-status" role="status"></p>
+        <label class="duplicate-action" hidden>可能有重複的待辦
+          <select name="duplicate"></select>
+        </label>
+        <div class="duplicate-preview" hidden>
+          <p>原待辦</p>
+          <pre class="duplicate-original"></pre>
+          <label class="duplicate-deadline" hidden>期限不同，請選擇要保留的日期
+            <select name="merge-due"></select>
+          </label>
+          <p>補充後預覽</p>
+          <pre class="duplicate-result"></pre>
+        </div>
+      </div>
+      <button type="button" class="remove">移除</button>
+    </div>
+  </template>
+</body>
+</html>

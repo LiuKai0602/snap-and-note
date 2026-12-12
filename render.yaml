@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: snap-and-note
+    runtime: python
+    plan: free
+    buildCommand: python -m pip install -r requirements.txt && python -m flask --app main setup-ocr
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 60 main:app
+    healthCheckPath: /
+    envVars:
+      - key: TZ
+        value: Asia/Taipei
+      - key: OMP_THREAD_LIMIT
+        value: "1"
