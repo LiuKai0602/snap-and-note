@@ -412,7 +412,13 @@ SLIDE_TOPIC = re.compile(r"^(?:主題|單元|課程|topic|unit|lesson|course)\s*
 
 
 def slide_lines(text):
-    return [line.strip(" \t口□") for line in normalize_ocr_text(text).splitlines() if line.strip()]
+    lines = []
+    for line in normalize_ocr_text(text).splitlines():
+        line = re.sub(r"^[\s口□☐▪]+|^Q\s+(?=[自目習以])", "", line.strip())
+        line = re.sub(r"^目行練習", "自行練習", line)
+        if line:
+            lines.append(line)
+    return lines
 
 
 def slide_homework_topic(lines, heading):
@@ -437,46 +443,49 @@ def slide_homework_topic(lines, heading):
     return ""
 
 
-def extract_slide_homework(text, today):
+def extract_slide_tasks(text, today):
     lines = slide_lines(text)
     heading = next((line for line in lines if SLIDE_HOMEWORK_HEADING.search(line)), "")
     exercises = [line for line in lines if SLIDE_EXERCISE.search(line)]
     if not heading or not exercises:
-        return None
+        return []
     topic = slide_homework_topic(lines, heading)
     course = next((line for line in lines if re.fullmatch(
         r"(?:微積分|Calculus(?:\s+(?:[IVX]+|\d+))?)", line, re.IGNORECASE
     )), "")
     title = f"作業：{topic}" if topic else ("微積分作業" if course else "回家作業")
     chapter = re.search(r"[§$]\s*(\d{1,2}\.\d+)\b|作業\s*8\s*(\d{1,2}\.\d+)\b", heading)
-    details = [f"§{chapter[1] or chapter[2]}"] if chapter else []
-    for line in lines:
-        if line in exercises:
-            line = re.sub(r"(?<=\d),\s*(?=\d)", ", ", line)
-            details.append(line.replace("演題演練", "習題演練"))
-        elif SLIDE_INSTRUCTIONS.search(line):
-            details.append(line)
+    if chapter:
+        topic_tail = heading[chapter.end():].lstrip(" :-").rstrip()
+        if topic_tail and not DATE.search(topic_tail):
+            topic = topic_tail
+            next_index = lines.index(heading) + 1
+            if topic.endswith(":") and next_index < len(lines) and re.fullmatch(
+                    r"[A-Za-z][A-Za-z -]{0,70}", lines[next_index]):
+                topic += " " + lines[next_index]
+        title = f"作業：§{chapter[1] or chapter[2]}" + (f" {topic}" if topic else "")
+    notes = [line for line in lines if SLIDE_INSTRUCTIONS.search(line)]
     deadline_rows = labeled_rows(lines, SLIDE_DEADLINE)
     dates = notice_dates("\n".join(deadline_rows), today)
-    return {
-        "title": title[:200],
-        "details": "\n".join(details)[:1000],
+    groups = {}
+    for line in exercises:
+        line = re.sub(r"(?<=\d),\s*(?=\d)", ", ", line)
+        label = re.match(r"^(自行練習(?:習題)?|習題演練|演題演練)\s*:", line)
+        key = label[1].replace("演題演練", "習題演練") if label else ""
+        groups.setdefault(key, []).append(line[label.end():].strip() if label else line)
+    homework = [{
+        "title": (title + (f"｜{label}" if label else ""))[:200],
+        "details": "\n".join([*rows, *notes])[:1000],
         "due": next(iter(dates)) if len(dates) == 1 else "",
         "hint": "",
-    }
-
-
-def extract_slide_tasks(text, today):
-    homework = extract_slide_homework(text, today)
-    if not homework:
-        return []
+    } for label, rows in groups.items()]
     other_lines = (
-        line for line in slide_lines(text)
+        line for line in lines
         if not (SLIDE_HOMEWORK_HEADING.search(line) or SLIDE_EXERCISE.search(line)
                 or SLIDE_INSTRUCTIONS.search(line) or SLIDE_TOPIC.search(line)
                 or re.search(SLIDE_DEADLINE, line))
     )
-    return [homework, *extract_tasks("\n".join(other_lines), today)]
+    return [*homework, *extract_tasks("\n".join(other_lines), today)]
 
 
 def cancelled_booking(text):
@@ -521,5 +530,11 @@ def classify_text(text, today):
     special = extract_train_ticket(text) or extract_pickup_notice(text, today)
     if special:
         return {"text": text, "drafts": [special], "structured": True}
-    structured, drafts = extract_notice_drafts(text, today)
+    slides = extract_slide_tasks(text, today)
+    if slides:
+        return {"text": text, "drafts": slides, "structured": True, "slide": True}
+    drafts = extract_other_notices(text, today)
+    structured = bool(drafts)
+    if not drafts:
+        drafts = extract_tasks(text, today)
     return {"text": text, "drafts": drafts, "structured": structured}
