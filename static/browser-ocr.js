@@ -198,6 +198,19 @@ export async function analyzeInBrowser(file, status) {
     if (projection) {
       try {
         await read(projection, "6", true);
+        // Large, enlarged glyphs can merge with nearby punctuation. Try the
+        // rectified slide at a second scale while retaining the full-size read.
+        if (projection.width >= 1400) {
+          const smaller = document.createElement("canvas");
+          smaller.width = Math.floor(projection.width / 2);
+          smaller.height = Math.max(1, Math.floor(projection.height / 2));
+          try {
+            smaller.getContext("2d").drawImage(projection, 0, 0, smaller.width, smaller.height);
+            await read(smaller, "6", true);
+          } finally {
+            smaller.width = smaller.height = 1;
+          }
+        }
       } finally {
         projection.width = projection.height = 1;
       }
