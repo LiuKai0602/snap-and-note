@@ -416,6 +416,8 @@ def slide_lines(text):
     for line in normalize_ocr_text(text).splitlines():
         line = line.strip().lstrip("口□☐▪ ").strip()
         line = re.sub(r"^[0OQ]\s*(?=[自目習以])", "", line)
+        # Small slide bullets may be read as box-shaped Chinese characters.
+        line = re.sub(r"^[品白器]\s*(?=自行練習|習題演練|以.*練習$)", "", line)
         line = re.sub(r"^目行練習", "自行練習", line)
         if line:
             lines.append(line)
