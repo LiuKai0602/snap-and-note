@@ -71,13 +71,10 @@ function googleCalendarUrl(task) {
   return url.href;
 }
 
-function buildCalendarEvent(task) {
+function calendarEventLines(task) {
   const { allDay, start, end } = calendarEventDates(task);
   const dateType = allDay ? ";VALUE=DATE" : "";
-  const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Snap and Note//Calendar Export//ZH-TW",
+  return [
     "BEGIN:VEVENT",
     `UID:${escapeCalendarText(String(task.id))}@snap-and-note`,
     `DTSTAMP:${calendarUtc(new Date())}`,
@@ -86,22 +83,27 @@ function buildCalendarEvent(task) {
     `DTSTART${dateType}:${start}`,
     `DTEND${dateType}:${end}`,
     "END:VEVENT",
-    "END:VCALENDAR",
   ];
+}
+
+function buildCalendarFile(tasks) {
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0",
+    "PRODID:-//Snap and Note//Calendar Export//ZH-TW", "CALSCALE:GREGORIAN",
+    ...tasks.flatMap(calendarEventLines), "END:VCALENDAR"];
   return lines.map(foldCalendarLine).join("\r\n") + "\r\n";
 }
 
-async function exportCalendarEvent(task) {
-  const file = new File([buildCalendarEvent(task)], `snap-and-note-${task.due}.ics`, {
+async function exportCalendarEvents(tasks, period, shareFile = false) {
+  const file = new File([buildCalendarFile(tasks)], `snap-and-note-${period}.ics`, {
     type: "text/calendar",
   });
   const share = { files: [file] };
-  if (navigator.canShare?.(share)) {
+  if (shareFile && navigator.canShare?.(share)) {
     try {
       await navigator.share(share);
-      return;
+      return "shared";
     } catch (error) {
-      if (error.name === "AbortError") return;
+      if (error.name === "AbortError") return "cancelled";
     }
   }
 
@@ -113,4 +115,5 @@ async function exportCalendarEvent(task) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  return "downloaded";
 }

@@ -462,8 +462,36 @@ function renderCalendar(animate = false) {
   renderSelectedDay();
 }
 
+function calendarSelection() {
+  const wholeMonth = byId("export-scope")?.value === "month";
+  const period = wholeMonth ? selectedDay.slice(0, 7) : selectedDay;
+  const due = tasks.filter(task => wholeMonth
+    ? task.due?.startsWith(period + "-") : task.due === period);
+  return { period, wholeMonth, due: due.sort((a, b) => a.due.localeCompare(b.due)) };
+}
+
+async function exportSelection(events, period, share) {
+  const status = byId("calendar-export-status");
+  try {
+    const outcome = await exportCalendarEvents(events, period, share);
+    if (outcome === "cancelled") return;
+    status.textContent = (outcome === "shared" ? "已分享" : "已產生") +
+      `含 ${events.length} 筆事件的行事曆檔。iPhone 可用「郵件」開啟 .ics 附件並確認加入；Google 日曆可在電腦版「設定 → 匯入和匯出」匯入。`;
+  } catch {
+    status.textContent = "匯出失敗，請再試一次。";
+  }
+}
+
+byId("export-scope")?.addEventListener("change", renderSelectedDay);
+for (const id of ["download-calendar", "share-calendar"]) {
+  byId(id)?.addEventListener("click", () => {
+    const { due, period } = calendarSelection();
+    if (due.length) exportSelection(due, period, id === "share-calendar");
+  });
+}
+
 function renderSelectedDay() {
-  const due = tasks.filter((task) => task.due === selectedDay);
+  const { due, period, wholeMonth } = calendarSelection();
   const message = {
     loading: "正在載入待辦…",
     error: "待辦資料目前無法載入。",
@@ -472,19 +500,22 @@ function renderSelectedDay() {
   const summary = byId("day-tasks");
   const status = byId("calendar-export-status");
   const list = byId("day-events");
-  if (!status || !list || typeof googleCalendarUrl !== "function" || typeof exportCalendarEvent !== "function") {
+  if (!status || !list || typeof googleCalendarUrl !== "function" || typeof exportCalendarEvents !== "function") {
     const titles = due.map((task) => `${task.done ? "✓ " : ""}${task.title}`).join("、");
     summary.textContent = `${selectedDay}　${titles || message[taskLoadState]}`;
     return;
   }
-  summary.textContent = `${selectedDay}　${due.length ? `${due.length} 筆事項` : message[taskLoadState]}`;
-  status.textContent = "";
+  summary.textContent = `${period}　${due.length ? `${due.length} 筆事項` : message[taskLoadState]}`;
+  byId("download-calendar").disabled = !due.length;
+  byId("share-calendar").hidden = !navigator.canShare?.({files: [new File([""], "calendar.ics", {type: "text/calendar"})]});
+  byId("share-calendar").disabled = !due.length;
+  status.textContent = due.length ? "Google 日曆請逐筆開啟並按「儲存」。若手機只開啟月曆首頁，可長按連結，複製後貼到瀏覽器網址列。" : "";
   list.replaceChildren();
   list.hidden = due.length === 0;
   for (const task of due) {
     const item = document.createElement("li");
     const title = document.createElement("span");
-    title.textContent = `${task.done ? "✓ " : ""}${task.title}`;
+    title.textContent = `${wholeMonth ? task.due + "　" : ""}${task.done ? "✓ " : ""}${task.title}`;
     const actions = document.createElement("div");
     actions.className = "calendar-actions";
 
@@ -493,23 +524,13 @@ function renderSelectedDay() {
     google.href = googleCalendarUrl(task);
     google.target = "_blank";
     google.rel = "noopener noreferrer";
-    google.textContent = "加入 Google 日曆";
+    google.textContent = "在 Google 日曆開啟事件";
 
     const apple = document.createElement("button");
     apple.type = "button";
     apple.className = "calendar-export";
     apple.textContent = "Apple 行事曆（.ics）";
-    apple.addEventListener("click", async () => {
-      status.textContent = "";
-      apple.disabled = true;
-      try {
-        await exportCalendarEvent(task);
-      } catch {
-        if (apple.isConnected) status.textContent = "無法匯出行事曆，請再試一次。";
-      } finally {
-        apple.disabled = false;
-      }
-    });
+    apple.addEventListener("click", () => exportSelection([task], task.due, true));
     actions.append(google, apple);
     item.append(title, actions);
     list.append(item);
