@@ -76,7 +76,17 @@
       </div>
       <div id="calendar" class="calendar"></div>
       <div class="selected-day">
+        <label>匯出範圍
+          <select id="export-scope">
+            <option value="day">選定日期</option>
+            <option value="month">畫面上的整個月</option>
+          </select>
+        </label>
         <p id="day-tasks" aria-live="polite"></p>
+        <div class="calendar-actions">
+          <button id="download-calendar" type="button">下載行事曆檔（.ics）</button>
+          <button id="share-calendar" type="button">分享行事曆檔</button>
+        </div>
         <ul id="day-events" hidden></ul>
         <p id="calendar-export-status" role="status"></p>
       </div>
