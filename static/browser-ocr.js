@@ -75,9 +75,21 @@ async function prepareImage(file) {
   }
 
   let image;
+  let imageUrl;
   try {
-    image = await createImageBitmap(file);
+    try {
+      image = await createImageBitmap(file);
+    } catch {
+      image = new Image();
+      imageUrl = URL.createObjectURL(file);
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = imageUrl;
+      });
+    }
   } catch {
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
     throw new Error("無法讀取圖片，請重新選擇。");
   }
   try {
@@ -92,14 +104,9 @@ async function prepareImage(file) {
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     return canvas;
   } finally {
-    image.close();
+    image.close?.();
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
   }
-}
-
-function draftScore(result) {
-  return (result.structured && result.drafts.length ? 1000 : 0)
-    + result.drafts.length * 10
-    + result.drafts.filter((draft) => draft.due).length;
 }
 
 // Estimate the upper and lower edges of a bright projection inside a darker photo.
@@ -157,7 +164,7 @@ function projectionImage(image) {
   if (!bounds) return;
   const { left, right, top, bottom } = bounds;
   const canvas = document.createElement("canvas");
-  const scale = Math.min(4, 1800 / (right - left));
+  const scale = Math.min(4, 1800 / (right - left), 2400 / (bottom(left) - top(left)));
   canvas.width = Math.round((right - left) * scale);
   canvas.height = Math.max(1, Math.round((bottom(left) - top(left)) * scale));
   const ctx = canvas.getContext("2d");
@@ -171,6 +178,7 @@ function projectionImage(image) {
       x - left, 0, 1, strip.height);
   }
   ctx.drawImage(strip, 0, 0, canvas.width, canvas.height);
+  strip.width = strip.height = 1;
   return canvas;
 }
 
@@ -178,22 +186,69 @@ export async function analyzeInBrowser(file, status) {
   const image = await prepareImage(file);
   status.textContent = "正在準備辨識引擎，第一次使用需要下載語言資料…";
   const engine = await getEngine(status);
-  const projection = projectionImage(image);
-  if (projection) {
-    await engine.setParameters({ tessedit_pageseg_mode: "6" });
-    const slide = await engine.recognize(projection);
-    const parsed = await parseText(slide.data.text.trim());
-    if (parsed.slide) return parsed;
+  const compact = matchMedia("(pointer: coarse)").matches || navigator.deviceMemory <= 4;
+  const candidates = [];
+  async function read(canvas, mode, slideOnly = false) {
+    await engine.setParameters({ tessedit_pageseg_mode: mode });
+    const { data } = await engine.recognize(canvas);
+    candidates.push({ text: data.text.trim(), confidence: data.confidence, slideOnly });
   }
-  await engine.setParameters({ tessedit_pageseg_mode: "11" });
-  const first = await engine.recognize(image);
-  let result = await parseText(first.data.text.trim());
-  if (result.cancelled) return result;
-  await engine.setParameters({ tessedit_pageseg_mode: "6" });
-  const second = await engine.recognize(image);
-  const alternative = await parseText(second.data.text.trim());
-  if (alternative.cancelled || draftScore(alternative) > draftScore(result) || !result.text) {
-    result = alternative;
+  try {
+    const projection = projectionImage(image);
+    if (projection) {
+      try {
+        await read(projection, "6", true);
+      } finally {
+        projection.width = projection.height = 1;
+      }
+    }
+    await read(image, "11");
+    await read(image, "6");
+    // Retry faint or small print without changing the user's original photo.
+    if (candidates.filter(c => !c.slideOnly).every(c => c.confidence < 75)) {
+      const retry = document.createElement("canvas");
+      const scale = Math.min(2, 2400 / Math.max(image.width, image.height));
+      retry.width = Math.max(1, Math.round(image.width * scale));
+      retry.height = Math.max(1, Math.round(image.height * scale));
+      try {
+        const ctx = retry.getContext("2d");
+        ctx.filter = "grayscale(1) contrast(1.4)";
+        ctx.drawImage(image, 0, 0, retry.width, retry.height);
+        await read(retry, "6");
+      } finally {
+        retry.width = retry.height = 1;
+      }
+    }
+  } finally {
+    image.width = image.height = 1;
+    if (compact) {
+      loadEngine = undefined;
+      await engine.terminate();
+    }
   }
-  return result;
+  status.textContent = "正在整理辨識文字…";
+  try {
+    let best, bestScore = -Infinity;
+    const parsed = new Map();
+    for (const { text, confidence, slideOnly } of candidates) {
+      if (!parsed.has(text)) parsed.set(text, await parseText(text));
+      const result = parsed.get(text);
+      if (slideOnly && !result.slide) continue;
+      if (result.cancelled) return result;
+      // Prefer a recognized document and clear text over extra noise-derived tasks.
+      const score = Number(Boolean(text)) * 1000 + Number(Boolean(result.drafts.length)) * 500
+        + Number(result.structured) * 200 + confidence
+        + Math.min(5, result.drafts.filter(draft => draft.due).length);
+      if (score > bestScore) {
+        best = result;
+        bestScore = score;
+      }
+    }
+    return best;
+  } finally {
+    if (compact) {
+      parserWorker?.terminate();
+      parserWorker = undefined;
+    }
+  }
 }
