@@ -94,7 +94,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #tasks section + section { margin-top: 18px; }
 #tasks h4 { margin: 0 0 6px; font-size: 1rem; color: var(--accent); }
 #tasks ul { margin: 0; padding: 0; list-style: none; }
-#tasks li { padding: 9px 0; border-top: 1px solid var(--line); }
+#tasks li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); }
+.task-remove { flex-shrink: 0; }
 #tasks label { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .task-due { display: block; margin-bottom: 3px; }
 .task-details { display: block; margin-top: 3px; white-space: pre-wrap; }

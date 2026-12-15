@@ -408,7 +408,27 @@ function renderTasks() {
       description.append(details);
     }
     label.append(checkbox, description);
-    item.append(label);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "task-remove";
+    remove.textContent = "移除";
+    remove.setAttribute("aria-label", `移除待辦「${task.title}」`);
+    remove.addEventListener("click", async () => {
+      if (!window.confirm(`確定要移除「${task.title}」嗎？`)) return;
+      remove.disabled = true;
+      checkbox.disabled = true;
+      try {
+        await removeLocalTask(task.id);
+        loadTasks();
+        refreshDraftMatches();
+      } catch (error) {
+        byId("task-status").textContent = error.message;
+      } finally {
+        remove.disabled = false;
+        checkbox.disabled = false;
+      }
+    });
+    item.append(label, remove);
     list.append(item);
   }
 }
@@ -563,11 +583,14 @@ if ("IntersectionObserver" in window) {
 
 renderCalendar();
 loadTasks();
-window.addEventListener("storage", (event) => {
-  if (event.key !== null && event.key !== taskStorageKey) return;
-  loadTasks();
+function refreshDraftMatches() {
   for (const row of byId("drafts").children) {
     duplicateChecks.delete(row);
     checkDuplicates(row).catch(() => {});
   }
+}
+window.addEventListener("storage", (event) => {
+  if (event.key !== null && event.key !== taskStorageKey) return;
+  loadTasks();
+  refreshDraftMatches();
 });

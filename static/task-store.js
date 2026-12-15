@@ -113,3 +113,10 @@ function setLocalTaskDone(id, done) {
     task.done = done;
   });
 }
+
+function removeLocalTask(id) {
+  return updateLocalTasks((items) => {
+    const index = items.findIndex((item) => item.id === id);
+    if (index !== -1) items.splice(index, 1);
+  });
+}
