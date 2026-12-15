@@ -107,6 +107,13 @@ def extract_tasks(text, today):
         elif RELATIVE.search(line):
             due = relative_task_date(line, today)
             hint = "依今天推算，請核對訊息日期。" if due else "原文含相對日期，請選擇日期。"
+            if due:
+                title = re.sub(
+                    rf"^(?:今天|明天|後天|{NEXT_WEEKDAY})(?:之前|以前|前(?!往))?\s*",
+                    "", line,
+                ).strip(" \t:：-")
+                if not title:
+                    continue
         title, details = split_task_title(title)
         draft = {"title": title[:200], "details": details[:1000], "due": due, "hint": hint}
         if draft not in drafts:
