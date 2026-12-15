@@ -12,14 +12,20 @@
 <body>
   <main>
     <header class="hero">
+      <nav class="masthead" aria-label="主要導覽">
+        <strong><i class="camera-mark" aria-hidden="true"></i>Snap &amp; Note</strong>
+        <a href="#work-section">上傳與待辦</a>
+        <a href="#calendar-section">月曆</a>
+      </nav>
       <div class="hero-copy">
         <h1>拍了<span>就記</span></h1>
-        <p>上傳公告照片或截圖，自動辨識文字並整理成待辦。確認內容和期限後，就能在月曆上查看截止日期。</p>
+        <p>上傳照片或截圖，自動把文字整理成待辦。<br>確認內容和期限後，就能在月曆上查看。</p>
         <div class="hero-actions">
           <a class="hero-action" href="#work-section">開始上傳 <span aria-hidden="true">↓</span></a>
           <a class="hero-action secondary-action" href="#calendar-section">查看月曆 <span aria-hidden="true">↓</span></a>
         </div>
       </div>
+      <div class="focus-scale" aria-hidden="true"></div>
     </header>
     <section id="work-section" class="panel" aria-labelledby="work-title">
       <h2 id="work-title">照片上傳與待辦</h2>
@@ -57,7 +63,11 @@
         </div>
 
         <section class="saved-tasks" aria-labelledby="tasks-title">
-          <h3 id="tasks-title">待辦清單</h3>
+          <div class="task-heading">
+            <h3 id="tasks-title">待辦清單</h3>
+            <span id="task-count"></span>
+          </div>
+          <div class="progress-track" aria-hidden="true"><div id="task-progress"></div></div>
           <p id="task-status" role="status"></p>
           <div id="tasks"></div>
         </section>
