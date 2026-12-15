@@ -12,7 +12,8 @@ RECEIPT_METADATA = re.compile(
     r"^(?:付款(?:方式|日期|時間|金額|狀態)|交易(?:日期|時間|方式|序號)|"
     r"購買日期|訂單(?:日期|編號)|合計|總計|小計)(?=\s|:|$)"
 )
-RELATIVE = re.compile(r"今天|明天|後天|(?:下下|本|這|下)[週周]|星期[一二三四五六日天]|[週周][一二三四五六日天]")
+NEXT_WEEKDAY = r"下(?:週|周|星期|禮拜|礼拜)[一二三四五六日天]"
+RELATIVE = re.compile(rf"今天|明天|後天|{NEXT_WEEKDAY}|(?:下下|本|這|下)[週周]|(?:星期|禮拜|礼拜|[週周])[一二三四五六日天]")
 STATIONS = {
     "nangang": "南港", "taipei": "台北", "banqiao": "板橋", "taoyuan": "桃園",
     "hsinchu": "新竹", "miaoli": "苗栗", "taichung": "台中", "changhua": "彰化",
@@ -24,7 +25,7 @@ STATION = re.compile(
                             rf"\b(?:{'|'.join(name for name in STATIONS if name.isascii())})\b"])),
     re.IGNORECASE,
 )
-TICKET_TRAIN = re.compile(r"(?:車次\s*(?:train)?|\btrain(?:\s*(?:no\.?|number))?)\s*[:#]?\s*(\d{1,5})(?!\d)", re.IGNORECASE)
+TICKET_TRAIN = re.compile(r"(?:車[次久]\s*(?:train)?|\btrain(?:\s*(?:no\.?|number))?)\s*[:#]?\s*(\d{1,5})(?!\d)", re.IGNORECASE)
 TICKET_TIME = re.compile(r"(?<!\d)([01]?\d|2[0-3])\s*:\s*([0-5]\d)(?!\d)")
 TICKET_CAR = re.compile(
     r"(?:車廂|(?<![A-Za-z])car(?:\s+no\.?)?)\s*[:#]?\s*(\d{1,2})(?![\dA-Za-z])"
@@ -68,13 +69,15 @@ def extract_tasks(text, today):
     normalized = re.sub(r"(?<=\d),[ \t]+(?=\d)", ",", normalized)
     clauses = []
     for line in re.split(
-        r"[\n。；;！!？?]+|(?<!\d),|,(?!\d)|"
-        r"[、 ](?=(?:今天|明天|後天|[本這下][週周]|星期|另外請|也請))",
+        rf"[\n。；;！!？?]+|(?<!\d),|,(?!\d)|"
+        rf"[、 ](?=(?:{RELATIVE.pattern}|另外請|也請))",
         normalized,
     ):
         line = re.sub(r"^\s*(?:[•*\-]|\d+[.)、](?!\d))\s*", "", line).strip()
         line = re.sub(r"^(?:(?:上午|下午|AM|PM)\s*)?\d{1,2}:\d{2}(?:\s+|\s*[|：:-]\s*)", "", line)
         line = re.sub(r"^(?:主管|老師|組長|班長)\s*:\s*", "", line)
+        # OCR sometimes reads a chat bubble edge as stray Latin letters.
+        line = re.sub(rf"^[A-Za-z]{{1,3}}[ \t]+(?={RELATIVE.pattern})", "", line)
         clauses.extend(split_dated_clauses(line))
     drafts = []
     for line in clauses:
@@ -129,7 +132,7 @@ def task_date(year, month, day, today):
 
 def relative_task_date(line, today):
     days = {"今天": 0, "明天": 1, "後天": 2}
-    matches = re.findall(r"今天|明天|後天|下(?:週|周|星期)[一二三四五六日天]", line)
+    matches = re.findall(rf"今天|明天|後天|{NEXT_WEEKDAY}", line)
     if len(set(matches)) != 1:
         return ""
     match = matches[0]
@@ -146,6 +149,8 @@ def extract_train_ticket(text):
     train = TICKET_TRAIN.search(normalized)
     car = TICKET_CAR.search(normalized)
     ticket_label = re.search(r"高鐵|單程票|來回票|\bTHSR\b", normalized, re.IGNORECASE)
+    if not train and car:
+        train = re.search(r"車炙\s*[:#]?\s*(\d{1,5})(?!\d)[^\n]*車廂", normalized)
     if not (train or ticket_label or car):
         return None
 
@@ -213,9 +218,10 @@ def extract_train_ticket(text):
         details.append(f"車次：{train[1]}")
     if car:
         details.append(f"車廂：{car[1] or car[2]}")
-    seat = TICKET_SEAT.search(normalized)
+    seat = re.search(r"座位\s*:?\s*(\d(?:[ \t]*\d)?)\s*([A-E])\b", normalized, re.IGNORECASE)
+    seat = seat or TICKET_SEAT.search(normalized)
     if seat:
-        details.append(f"座位：{seat[1]}{seat[2].upper()}")
+        details.append(f"座位：{re.sub(r'\s+', '', seat[1])}{seat[2].upper()}")
     hint = "請核對搭乘日期、時間與座位。" if due else "請補上搭乘日期，並核對時間與座位。"
     return {"title": title, "details": "\n".join(details), "due": due, "hint": hint}
 
