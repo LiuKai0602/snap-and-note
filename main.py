@@ -2,6 +2,7 @@ from datetime import date
 from itertools import groupby
 from math import atan2, degrees
 from pathlib import Path
+import re
 from urllib.request import urlopen
 
 import click

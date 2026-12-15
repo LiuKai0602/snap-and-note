@@ -298,7 +298,7 @@ def labeled_rows(lines, labels):
 
 
 def notice_field(text, labels):
-    match = re.search(rf"(?m)^[ \t]*(?:{labels})[ \t]*:[ \t]*([^\n]+)", text)
+    match = re.search(rf"(?m)^[ \t]*(?:{labels})[ \t]*:[ \t]*(?:\n[ \t]*)*([^\n]+)", text)
     return match[1].strip()[:120] if match else ""
 
 
@@ -365,9 +365,14 @@ def extract_other_notices(text, today):
         if drafts:
             return drafts
 
-    if not cancelled_booking(normalized) and re.search(
+    booking_form = (
+        notice_field(normalized, r"店點|門市|店家|預約地點")
+        and notice_field(normalized, r"服務人員|設計師|預約人員")
+        and re.search(r"日期\s*/\s*時間\s*:", normalized)
+    )
+    if not cancelled_booking(normalized) and (booking_form or re.search(
         r"預約(?:成功|確認|完成)|(?:已|成功)預約|預約(?:日期|時間)|掛號(?:成功|完成|確認)", normalized
-    ):
+    )):
         schedule = [line for line in lines if re.search(r"預約|時段|看診|門診|報到|到店|到診", line)
                     and not re.search(r"建立時間|通知時間|下單時間|取消期限", line)]
         appointment_date = notice_dates("\n".join(schedule), today)
@@ -385,12 +390,17 @@ def extract_other_notices(text, today):
                 for hour, minute in TICKET_TIME.findall(line)
             ))
         service = notice_field(normalized, r"預約項目|服務項目|服務|項目|科別")
-        location = notice_field(normalized, r"預約地點|報到地點|地點|門市|店家|診所|院所|地址")
+        if not service and booking_form:
+            service = next((line for line in lines if re.match(r"^[【\[]", line)), "")
+        location = notice_field(normalized, r"預約地點|報到地點|地點|店點|門市|店家|診所|院所|地址")
+        staff = notice_field(normalized, r"服務人員|設計師|預約人員")
         details = []
         if len(times) == 1:
             details.append(f"預約時間：{times[0]}")
         if location:
             details.append(f"預約地點：{location}")
+        if staff:
+            details.append(f"服務人員：{staff}")
         return [notice_draft(f"預約：{service}" if service else "預約", appointment_date, "\n".join(details))]
     return []
 
