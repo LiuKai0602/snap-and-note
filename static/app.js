@@ -312,13 +312,13 @@ byId("draft-form").addEventListener("submit", async (event) => {
   }
 });
 
-function loadTasks() {
+function loadTasks(completedId) {
   const status = byId("task-status");
   try {
     tasks = readLocalTasks();
     taskLoadState = "ready";
     status.textContent = tasks.length ? "" : "目前沒有待辦。";
-    renderTasks();
+    renderTasks(completedId);
     renderCalendar();
   } catch (error) {
     taskLoadState = "error";
@@ -359,8 +359,42 @@ function taskCategory(task) {
   return subject ? subject + (kind || "待辦") : kind || "其他待辦";
 }
 
-function renderTasks() {
+function celebrateCompletion(item) {
+  if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+  const heading = document.querySelector(".task-heading")?.getBoundingClientRect();
+  const anchor = heading && heading.top > 60 && heading.bottom < innerHeight
+    ? heading : item.getBoundingClientRect();
+  const layer = document.createElement("div");
+  layer.className = "task-fireworks";
+  layer.setAttribute("aria-hidden", "true");
+  const center = Math.max(70, Math.min(innerHeight - 70, anchor.top));
+  for (const [index, fraction] of [0.48, 0.22, 0.78].entries()) {
+    for (let ray = 0; ray < 16; ray++) {
+      const spark = document.createElement("i");
+      const angle = ray * Math.PI / 8 + index;
+      const radius = ray % 2 ? 38 : 64;
+      spark.style.left = `${anchor.left + anchor.width * fraction}px`;
+      spark.style.top = `${center + (index === 0 ? -14 : 12)}px`;
+      spark.style.setProperty("--x", `${Math.cos(angle) * radius}px`);
+      spark.style.setProperty("--y", `${Math.sin(angle) * radius}px`);
+      spark.style.animationDelay = `${index * 155}ms`;
+      layer.append(spark);
+    }
+  }
+  document.body.append(layer);
+  setTimeout(() => layer.remove(), 1450);
+}
+
+function renderTasks(completedId) {
   const container = byId("tasks");
+  document.querySelector(".task-fireworks")?.remove();
+  const count = byId("task-count");
+  const progress = byId("task-progress");
+  if (count && progress) {
+    const completed = tasks.filter(task => task.done).length;
+    count.textContent = `已完成 ${completed} / ${tasks.length}`;
+    progress.style.width = tasks.length ? `${completed / tasks.length * 100}%` : "0%";
+  }
   const groups = new Map();
   container.replaceChildren();
   for (const task of tasks) {
@@ -385,6 +419,9 @@ function renderTasks() {
     checkbox.type = "checkbox";
     checkbox.checked = Boolean(task.done);
     item.classList.toggle("done", checkbox.checked);
+    if (checkbox.checked && completedId !== undefined && task.id === completedId) {
+      item.classList.add("just-completed");
+    }
     title.textContent = task.title;
     due.textContent = task.due || "未定日期";
     due.className = "task-due";
@@ -392,7 +429,7 @@ function renderTasks() {
       checkbox.disabled = true;
       try {
         await setLocalTaskDone(task.id, checkbox.checked);
-        loadTasks();
+        loadTasks(checkbox.checked ? task.id : undefined);
       } catch (error) {
         checkbox.checked = Boolean(task.done);
         byId("task-status").textContent = error.message;
@@ -431,6 +468,8 @@ function renderTasks() {
     item.append(label, remove);
     list.append(item);
   }
+  const lastChecked = container.querySelector(".just-completed");
+  if (lastChecked && tasks.every(task => task.done)) celebrateCompletion(lastChecked);
 }
 
 // 這裡是新增的部分：在同一頁面下方顯示月曆。
