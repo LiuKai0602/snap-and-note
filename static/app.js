@@ -359,29 +359,27 @@ function taskCategory(task) {
   return subject ? subject + (kind || "待辦") : kind || "其他待辦";
 }
 
-function celebrateCompletion(item) {
+function celebrateCompletion() {
   if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
-  const heading = document.querySelector(".task-heading")?.getBoundingClientRect();
-  const anchor = heading && heading.top > 60 && heading.bottom < innerHeight
-    ? heading : item.getBoundingClientRect();
+  const track = document.querySelector(".progress-track");
+  if (!track) return;
   const layer = document.createElement("div");
   layer.className = "task-fireworks";
   layer.setAttribute("aria-hidden", "true");
-  const center = Math.max(70, Math.min(innerHeight - 70, anchor.top));
-  for (const [index, fraction] of [0.48, 0.22, 0.78].entries()) {
-    for (let ray = 0; ray < 16; ray++) {
+  for (let index = 0; index < 2; index++) {
+    for (let ray = 0; ray < 12; ray++) {
       const spark = document.createElement("i");
-      const angle = ray * Math.PI / 8 + index;
-      const radius = ray % 2 ? 38 : 64;
-      spark.style.left = `${anchor.left + anchor.width * fraction}px`;
-      spark.style.top = `${center + (index === 0 ? -14 : 12)}px`;
+      const angle = ray * Math.PI / 6 + index;
+      const radius = (index === 0 ? 27 : 18) * (ray % 2 ? 0.7 : 1);
+      spark.style.right = index === 0 ? "58px" : "19px";
+      spark.style.top = index === 0 ? "-21px" : "-15px";
       spark.style.setProperty("--x", `${Math.cos(angle) * radius}px`);
       spark.style.setProperty("--y", `${Math.sin(angle) * radius}px`);
       spark.style.animationDelay = `${index * 155}ms`;
       layer.append(spark);
     }
   }
-  document.body.append(layer);
+  track.append(layer);
   setTimeout(() => layer.remove(), 1450);
 }
 
@@ -437,7 +435,10 @@ function renderTasks(completedId) {
         checkbox.disabled = false;
       }
     });
-    description.append(due, title);
+    const summary = document.createElement("span");
+    summary.className = "task-summary";
+    summary.append(title, due);
+    description.append(summary);
     if (task.details) {
       const details = document.createElement("small");
       details.className = "task-details";
@@ -469,7 +470,7 @@ function renderTasks(completedId) {
     list.append(item);
   }
   const lastChecked = container.querySelector(".just-completed");
-  if (lastChecked && tasks.every(task => task.done)) celebrateCompletion(lastChecked);
+  if (lastChecked && tasks.every(task => task.done)) celebrateCompletion();
 }
 
 // 這裡是新增的部分：在同一頁面下方顯示月曆。
