@@ -3,7 +3,7 @@ let parser;
 
 async function loadParser() {
   importScripts(`${pyodideBase}pyodide.js`);
-  const source = await fetch(new URL("../recognition.py", self.location.href));
+  const source = await fetch(new URL("../recognition.py", self.location.href), { cache: "no-cache" });
   if (!source.ok) throw new Error("Recognition rules could not load");
   const python = await loadPyodide({ indexURL: pyodideBase });
   python.runPython(await source.text());

@@ -183,6 +183,9 @@ function projectionImage(image) {
 }
 
 export async function analyzeInBrowser(file, status) {
+  // A previous desktop run may still hold Python rules loaded before deployment.
+  parserWorker?.terminate();
+  parserWorker = undefined;
   const image = await prepareImage(file);
   status.textContent = "正在準備辨識引擎，第一次使用需要下載語言資料…";
   const engine = await getEngine(status);
